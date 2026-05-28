@@ -1,0 +1,43 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    match /users/{uid} {
+      allow create: if isOwner(uid);
+      allow read, update, delete: if isOwner(uid);
+
+      match /{privatePath=**} {
+        allow read, write: if isOwner(uid);
+      }
+    }
+
+    match /usernames/{username} {
+      allow get, list: if signedIn();
+      allow create: if signedIn()
+        && !exists(/databases/$(database)/documents/usernames/$(username))
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.username == username;
+      allow update, delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    match /posts/{postId} {
+      allow create: if signedIn()
+        && request.resource.data.currUID == request.auth.uid;
+      allow read: if signedIn();
+      allow update, delete: if signedIn()
+        && resource.data.currUID == request.auth.uid;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
